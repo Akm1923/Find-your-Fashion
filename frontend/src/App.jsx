@@ -221,6 +221,12 @@ export default function App() {
       setError('Add a photo of an outfit to start detection.');
       return;
     }
+    if (health && health.object_detection !== 'ready') {
+      setError(
+        'Outfit detection is not available on this deployment. Use single-product search, or run the local backend for detection.'
+      );
+      return;
+    }
 
     outfitInFlight.current = true;
     setOutfitLoading(true);
@@ -407,6 +413,7 @@ export default function App() {
               onSearch={handleSearch}
               loading={searchDisabled}
               maxResults={health?.max_results ?? null}
+              outfitUnavailable={Boolean(health && health.object_detection !== 'ready')}
             />
 
             <section className="rounded-lg border border-line bg-white p-4">
@@ -467,11 +474,20 @@ export default function App() {
               <div className="flex gap-2 rounded-lg border border-warn/20 bg-warn-tint px-3 py-2.5 text-[12px] leading-relaxed text-warn">
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <span>
-                  Outfit detection is unavailable ({health.object_detection}). Install{' '}
-                  <code className="font-semibold">torch</code> +{' '}
-                  <code className="font-semibold">ultralytics</code> and point{' '}
-                  <code className="font-semibold">YOLO_MODEL_DIR</code> at the folder that holds{' '}
-                  <code className="font-semibold">best.pt</code>.
+                  {health.object_detection === 'unavailable' ? (
+                    <>
+                      Outfit detection runs on the local backend (PyTorch + YOLO26) and is not
+                      part of the hosted Cloudflare deployment. Single-product search works here.
+                    </>
+                  ) : (
+                    <>
+                      Outfit detection is unavailable ({health.object_detection}). Install{' '}
+                      <code className="font-semibold">torch</code> +{' '}
+                      <code className="font-semibold">ultralytics</code> and point{' '}
+                      <code className="font-semibold">YOLO_MODEL_DIR</code> at the folder that
+                      holds <code className="font-semibold">best.pt</code>.
+                    </>
+                  )}
                 </span>
               </div>
             )}

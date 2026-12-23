@@ -1,0 +1,10 @@
+# Local secrets for `wrangler dev` — copy to .dev.vars (git-ignored).
+# Production secrets live encrypted in Cloudflare:
+#   npx wrangler secret put SERPER_API_KEY
+#   npx wrangler secret put CLOUDINARY_CLOUD_NAME
+#   npx wrangler secret put CLOUDINARY_API_KEY
+#   npx wrangler secret put CLOUDINARY_API_SECRET
+SERPER_API_KEY=
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=

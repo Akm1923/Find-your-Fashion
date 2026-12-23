@@ -1,0 +1,15 @@
+name = "find-your-fashion-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# Non-secret runtime configuration. Secrets (SERPER_API_KEY, CLOUDINARY_*)
+# are stored encrypted with `wrangler secret put` and never appear here.
+[vars]
+SEARCH_PROVIDER = "serper"
+DEFAULT_COUNTRY = "in"
+DEFAULT_LANGUAGE = "en"
+MAX_RESULTS = "10"
+REQUEST_TIMEOUT = "60"
+# Browser origins allowed to call this API. Anything else gets a 403
+# before a single Serper credit can be spent.
+ALLOWED_ORIGINS = "https://find-your-fashion.pages.dev,http://localhost:5173,http://127.0.0.1:5173,http://10.27.221.135:5173"

@@ -35,3 +35,7 @@ htmlcov/
 
 # Logs
 *.log
+
+# Cloudflare Worker local secrets (never commit)
+worker/.dev.vars
+.wrangler/

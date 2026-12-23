@@ -2,6 +2,9 @@
 
 **AI-powered visual product search for Indian e-commerce — snap a photo, see where it's sold.**
 
+**▶️ Live demo: [find-your-fashion.pages.dev](https://find-your-fashion.pages.dev)** —
+frontend on Cloudflare Pages, search API on a Cloudflare Worker (free plan)
+
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![React 18](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
@@ -9,7 +12,8 @@
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind%20CSS-4-38B2AC?logo=tailwindcss&logoColor=white)
 ![Serper.dev](https://img.shields.io/badge/Serper.dev-Google%20Lens-e85d04)
 ![YOLO26](https://img.shields.io/badge/YOLO26-outfit%20detection-111827)
-![Tests](https://img.shields.io/badge/tests-41%20passed-brightgreen)
+![Cloudflare](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20Workers-f38020?logo=cloudflare&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-55%20passed-brightgreen)
 
 <p align="center">
   <img src="docs/screenshots/01-landing.png" alt="Find Your Fashion — landing page" width="850">
@@ -277,6 +281,20 @@ visual-product-search/
 │       ├── smoke_api.py       # 8 end-to-end smoke checks (servers running)
 │       ├── live_*.py          # live-provider checks (spend credits)
 │       └── assets/            # fixture photos
+├── worker/                    # Cloudflare Worker — hosted search API (free plan)
+│   ├── wrangler.toml          # worker config + ALLOWED_ORIGINS
+│   ├── .dev.vars.example      # local secrets template (.dev.vars is git-ignored)
+│   ├── src/
+│   │   ├── index.js           # router · CORS · origin403 · error mapping
+│   │   ├── filter.js          # port of product_filter.py (dedupe, modes, labels)
+│   │   ├── ssrf.js            # SSRF block + DNS-over-HTTPS resolution
+│   │   ├── image.js           # validation · EXIF/GPS strip · cache digest
+│   │   ├── serper.js          # POST https://google.serper.dev/lens
+│   │   ├── cloudinary.js      # signed temporary hosting + cleanup
+│   │   ├── cache.js           # 10-minute response cache (Cache API)
+│   │   ├── config.js          # env vars + secret settings
+│   │   └── errors.js          # provider error mapping (same wording as backend)
+│   └── test/filter.test.js    # 14 tests (node --test) — filter, SSRF, metadata
 └── frontend/                  # React 18 + Vite 6 + Tailwind 4
     ├── index.html
     ├── vite.config.js         # /api proxy → :8000
@@ -316,6 +334,10 @@ visual-product-search/
 | `POST` | `/api/detect/image` | `multipart/form-data`: `image` | YOLO26 outfit detection → annotated image + crops |
 
 `mode`: `indian_only` · `prioritize_india` (default) · `all`
+
+> The hosted Cloudflare Worker implements `health`, `search/image` and `search/url`
+> with identical contracts. `detect/image` answers `501` there (PyTorch cannot run in
+> the Workers runtime) and the UI disables the outfit tab based on `object_detection`.
 
 Example response:
 
@@ -403,55 +425,111 @@ python tests/live_detect_test.py
 
 cd ../frontend
 npm run build                      # production build check
+
+cd ../worker
+npm test                           # Worker tests (node --test): filter, SSRF, metadata
 ```
 
 | Check | Result |
 | --- | --- |
 | Unit tests (filter, dedupe, modes, SSRF, signatures, detection service, credit config) | **41 passed** |
+| Worker tests (filter port, SSRF + DoH checks, EXIF strip, image validation) | **14 passed** |
 | Smoke tests (health, frontend, search, validation, SSRF, unknown mode) | **8/8 passed** |
 | Local photo end-to-end (Pillow → Cloudinary → Serper → cleanup) | pass, temp image deleted |
 | Outfit detection (CPU) | ~120 ms warm, model loads once |
+| Hosted deployment (Cloudflare) | health ✓ · evil-origin 403 ✓ · live search 10 results ✓ · 0 console errors |
 | Production build | clean (1588 modules) |
 
 ---
 
 ## Deployment
 
-Everything lives in this one folder — push it as-is and deploy the two halves separately.
+Everything lives in this one folder. It runs in two shapes:
 
-### Frontend (static)
+| Target | What runs | Live URL |
+| --- | --- | --- |
+| **Cloudflare (hosted)** | Pages (static frontend) + Worker (search API) | <https://find-your-fashion.pages.dev> |
+| **Local (full stack)** | FastAPI backend + Vite dev server | <http://localhost:5173> — adds YOLO26 outfit detection |
+
+The hosted Worker serves `/api/health`, `/api/search/image` and `/api/search/url`.
+Outfit detection needs PyTorch, which the Workers runtime cannot run — the hosted app
+detects this from `/api/health` (`object_detection: "unavailable"`), shows a notice and
+disables the tab instead of failing.
+
+<p align="center"><img src="docs/screenshots/08-cloudflare-deploy.png" alt="Hosted app on Cloudflare Pages — backend connected, live results" width="850"></p>
+
+### Hosted on Cloudflare (free plan)
+
+**1. Search API → Cloudflare Worker** (`worker/`):
+
+```bash
+cd worker
+npx wrangler login                          # one-time OAuth in the browser
+npx wrangler deploy                         # → https://find-your-fashion-api.<you>.workers.dev
+
+# Secrets are stored encrypted in Cloudflare and never appear in the repo:
+npx wrangler secret put SERPER_API_KEY
+npx wrangler secret put CLOUDINARY_CLOUD_NAME
+npx wrangler secret put CLOUDINARY_API_KEY
+npx wrangler secret put CLOUDINARY_API_SECRET
+```
+
+- Non-secret config lives in `worker/wrangler.toml` (`MAX_RESULTS`, `DEFAULT_COUNTRY`, …)
+- **`ALLOWED_ORIGINS`** lists the browser origins allowed to call the API — any other
+  origin gets `403` *before* a Serper credit can be spent (cross-site pages cannot
+  leech your quota). Add your Pages domain there if you rename the project.
+- Free-plan limits: 100k requests/day, 10 ms CPU per request (network waits don't
+  count), 128 MB memory. The API is designed to fit: small cache digest, no base64,
+  metadata stripped in place instead of a codec re-encode.
+- Local secrets for `wrangler dev` go in `worker/.dev.vars` (git-ignored) — see
+  `worker/.dev.vars.example`.
+
+**2. Frontend → Cloudflare Pages** (`frontend/`):
 
 ```bash
 cd frontend
-npm run build          # → frontend/dist/
+# frontend/.env.production points the build at the Worker:
+#   VITE_API_BASE=https://find-your-fashion-api.<you>.workers.dev/api
+npm run build                              # → frontend/dist/
+npx wrangler pages project create find-your-fashion --production-branch=main   # first time only
+npx wrangler pages deploy dist --project-name=find-your-fashion                # → https://find-your-fashion.pages.dev
 ```
 
-Deploy `dist/` to **Vercel · Netlify · Cloudflare Pages · GitHub Pages** and set the build-time
-env var:
+- `pages.dev` serves **HTTPS**, so the in-app camera preview works on phones too
+- Local dev is unaffected: without `.env.production` the build uses `/api` and Vite
+  proxies to `localhost:8000`
 
-```env
-VITE_API_BASE=https://your-api-domain.com/api
+**3. Verify**
+
+```bash
+curl https://find-your-fashion-api.<you>.workers.dev/api/health
+# {"status":"ok","credentials_configured":true,"image_hosting_configured":true,
+#  "object_detection":"unavailable","max_results":10, ...}
 ```
 
-### Backend
+Then open <https://find-your-fashion.pages.dev/app> — the header should show
+**Backend connected**, and one photo upload runs the full pipeline
+(Pillow-free metadata strip → Cloudinary → Google Lens → filters → grid).
 
-Any Python host (**Render · Railway · Fly.io · PythonAnywhere · a VPS**):
+### Local backend (full features, including outfit detection)
 
 ```bash
 cd backend
 python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements.txt
-python -m uvicorn main:app --host 0.0.0.0 --port $PORT
+python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-- Put every `.env` value in the host's environment/secrets dashboard
+- Put every `.env` value in the host's environment (`.env` is git-ignored)
 - Health check endpoint: `GET /api/health`
 - **Model folder:** the weights are not in the repo — mount them and set `YOLO_MODEL_DIR`.
   Without them search still works; `/api/health` reports `object_detection: missing_model`
-- **CORS:** `backend/main.py` currently allows `*` for easy local dev — before going live,
-  restrict `allow_origins` to your frontend origin
-- **Camera:** live camera preview requires **HTTPS** (the platforms above provide it).
-  On plain HTTP the app falls back to the phone's native camera automatically
+- **CORS:** `backend/main.py` currently allows `*` for easy local dev — before going
+  live on a public host, restrict `allow_origins` to your frontend origin
+- Any Python host works for this shape (**Render · Railway · Fly.io · a VPS**) — it is
+  the only way to run the YOLO26 detection endpoint in production
+- **Camera:** live camera preview requires **HTTPS** (cloud hosts provide it). On plain
+  HTTP the app falls back to the phone's native camera automatically
 
 ### Publish to GitHub
 
@@ -471,7 +549,11 @@ git push -u origin main
 ## Security & privacy
 
 - **Keys stay server-side** — `.env` is git-ignored, and provider responses are redacted
-  before they can reach a client or a log line
+  before they can reach a client or a log line. On Cloudflare the same keys live in
+  encrypted Worker secrets (`wrangler secret put`), never in `wrangler.toml`
+- **Origin allowlist** — the hosted API answers browser requests only from its own
+  Pages domain (plus localhost in dev); any other origin gets `403` before a Serper
+  credit can be spent
 - **SSRF protection** — URL input accepts only public `http(s)` hosts; localhost and
   private ranges are rejected with `400` before any outbound request
 - **Photos are ephemeral** — EXIF (including GPS) is stripped and the image is re-encoded

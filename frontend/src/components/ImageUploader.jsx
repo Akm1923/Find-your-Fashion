@@ -46,6 +46,7 @@ export default function ImageUploader({
   searchType = 'product',
   loading,
   maxResults = null,
+  outfitUnavailable = false,
 }) {
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState('');
@@ -302,7 +303,7 @@ export default function ImageUploader({
         <button
           type="button"
           onClick={onSearch}
-          disabled={!canSearch || loading}
+          disabled={!canSearch || loading || (isOutfit && outfitUnavailable)}
           className="vf-press mt-3 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-signal px-4 py-3.5 text-[15px] font-semibold text-white shadow-sm transition hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-45 sm:py-2.5 sm:text-[14px]"
         >
           {loading ? (
