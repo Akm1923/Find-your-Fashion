@@ -1,0 +1,29 @@
+# Render blueprint: the FastAPI backend that runs YOLO26 outfit detection.
+#
+# Search (Serper/Cloudinary) stays on the Cloudflare Worker so the paid API
+# keys and credits never live here; this service only answers /api/detect/*
+# and /api/health. Secrets (MODEL_URL) are set in the Render dashboard.
+services:
+  - type: web
+    name: find-your-fashion-detect
+    runtime: python
+    plan: free
+    rootDir: backend
+    healthCheckPath: /api/health
+    buildCommand: >-
+      pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu &&
+      pip install --no-cache-dir -r requirements.txt
+    startCommand: >-
+      python download_model.py &&
+      uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.11
+      # Weights + custom architecture, downloaded at start (no disk on free plan).
+      - key: YOLO_MODEL_DIR
+        value: ./model
+      - key: MODEL_URL
+        sync: false
+      # Only the Pages frontend may call this API.
+      - key: ALLOWED_ORIGINS
+        value: https://find-your-fashion.pages.dev

@@ -3,7 +3,8 @@
 **AI-powered visual product search for Indian e-commerce — snap a photo, see where it's sold.**
 
 **▶️ Live demo: [find-your-fashion.pages.dev](https://find-your-fashion.pages.dev)** —
-frontend on Cloudflare Pages, search API on a Cloudflare Worker (free plan)
+frontend on Cloudflare Pages, search API on a Cloudflare Worker, YOLO26 outfit
+detection on Render (all free plans)
 
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
@@ -13,6 +14,7 @@ frontend on Cloudflare Pages, search API on a Cloudflare Worker (free plan)
 ![Serper.dev](https://img.shields.io/badge/Serper.dev-Google%20Lens-e85d04)
 ![YOLO26](https://img.shields.io/badge/YOLO26-outfit%20detection-111827)
 ![Cloudflare](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20Workers-f38020?logo=cloudflare&logoColor=white)
+![Render](https://img.shields.io/badge/Render-detection%20service-46E3B7?logo=render&logoColor=black)
 ![Tests](https://img.shields.io/badge/tests-55%20passed-brightgreen)
 
 <p align="center">
@@ -266,6 +268,7 @@ visual-product-search/
 │   ├── main.py                # endpoints · caching · CORS · error handling
 │   ├── config.py              # env configuration (MAX_RESULTS, OUTFIT_MAX_ITEMS …)
 │   ├── requirements.txt
+│   ├── download_model.py       # fetches the model bundle on Render cold start
 │   ├── providers/
 │   │   ├── serper.py          # POST https://google.serper.dev/lens
 │   │   └── serpapi.py         # optional alternative provider
@@ -295,6 +298,7 @@ visual-product-search/
 │   │   ├── config.js          # env vars + secret settings
 │   │   └── errors.js          # provider error mapping (same wording as backend)
 │   └── test/filter.test.js    # 14 tests (node --test) — filter, SSRF, metadata
+├── render.yaml                 # Render blueprint — hosted YOLO26 detection (free plan)
 └── frontend/                  # React 18 + Vite 6 + Tailwind 4
     ├── index.html
     ├── vite.config.js         # /api proxy → :8000
@@ -335,9 +339,10 @@ visual-product-search/
 
 `mode`: `indian_only` · `prioritize_india` (default) · `all`
 
-> The hosted Cloudflare Worker implements `health`, `search/image` and `search/url`
-> with identical contracts. `detect/image` answers `501` there (PyTorch cannot run in
-> the Workers runtime) and the UI disables the outfit tab based on `object_detection`.
+> The hosted deployment is split: the Cloudflare Worker implements `health`,
+> `search/image` and `search/url` (identical contracts), while `detect/image`
+> runs on the Render service (`render.yaml`) because PyTorch cannot run in the
+> Workers runtime. The UI checks each service's own `object_detection` status.
 
 Example response:
 
@@ -449,12 +454,16 @@ Everything lives in this one folder. It runs in two shapes:
 | Target | What runs | Live URL |
 | --- | --- | --- |
 | **Cloudflare (hosted)** | Pages (static frontend) + Worker (search API) | <https://find-your-fashion.pages.dev> |
-| **Local (full stack)** | FastAPI backend + Vite dev server | <http://localhost:5173> — adds YOLO26 outfit detection |
+| **Render (hosted)** | FastAPI detection service (PyTorch + YOLO26) | <https://find-your-fashion-detect.onrender.com> |
+| **Local (full stack)** | FastAPI backend + Vite dev server | <http://localhost:5173> — everything in one process |
 
-The hosted Worker serves `/api/health`, `/api/search/image` and `/api/search/url`.
-Outfit detection needs PyTorch, which the Workers runtime cannot run — the hosted app
-detects this from `/api/health` (`object_detection: "unavailable"`), shows a notice and
-disables the tab instead of failing.
+The hosted app splits into two free services: the Worker serves `/api/health`,
+`/api/search/image` and `/api/search/url`, while outfit detection needs PyTorch,
+which the Workers runtime cannot run — so `/api/detect/*` lives on a small Render
+service (see `render.yaml`). The frontend reads `VITE_API_BASE` for search and
+`VITE_DETECT_BASE` for detection, checks the detection service's own
+`object_detection` status, and shows a wake-up notice instead of failing when the
+free instance is spinning down.
 
 <p align="center"><img src="docs/screenshots/08-cloudflare-deploy.png" alt="Hosted app on Cloudflare Pages — backend connected, live results" width="850"></p>
 
@@ -504,12 +513,37 @@ npx wrangler pages deploy dist --project-name=find-your-fashion                #
 ```bash
 curl https://find-your-fashion-api.<you>.workers.dev/api/health
 # {"status":"ok","credentials_configured":true,"image_hosting_configured":true,
-#  "object_detection":"unavailable","max_results":10, ...}
+#  "object_detection":"unavailable","max_results":10, ...}   ← search-only Worker
+
+curl https://find-your-fashion-detect.onrender.com/api/health
+# {"status":"ok", ..., "object_detection":"ready"}           ← detection service
 ```
 
 Then open <https://find-your-fashion.pages.dev/app> — the header should show
 **Backend connected**, and one photo upload runs the full pipeline
 (Pillow-free metadata strip → Cloudinary → Google Lens → filters → grid).
+The **Detect my outfit** tab works too (first click may wait ~1 min while the
+free Render instance wakes up).
+
+### Hosted detection on Render (free plan)
+
+PyTorch cannot run on Cloudflare Workers, so `/api/detect/*` deploys as its own
+service from the same repo via `render.yaml`:
+
+- **Blueprint:** Render dashboard → *New* → *Blueprint* → pick this repo.
+  It builds `backend/` with **CPU-only torch** (`--index-url …/whl/cpu`) and
+  `opencv-python-headless` (no `libGL` on servers).
+- **`MODEL_URL` (secret, `sync: false`):** the weights (`best.pt`) and the
+  custom `models/` code are **not in the repo** — they sit in a Cloudinary raw
+  asset behind an unguessable URL. `backend/download_model.py` fetches the
+  ~5 MB bundle on every cold start (free plan has no persistent disk) and
+  extracts it to `YOLO_MODEL_DIR=./model`.
+- **`ALLOWED_ORIGINS`:** set to the Pages origin, so only your frontend can
+  call the service (no Serper/Cloudinary keys live here — it cannot spend
+  search credits even if someone finds the URL).
+- Free-plan limits: **512 MB RAM** (measured peak ≈ 355 MB for torch + model +
+  one inference), 0.1 CPU (inference ≈ 5–15 s), **spins down after 15 min
+  idle** (~1 min wake — the UI shows a notice), 750 instance hours/month.
 
 ### Local backend (full features, including outfit detection)
 
@@ -524,10 +558,11 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000
 - Health check endpoint: `GET /api/health`
 - **Model folder:** the weights are not in the repo — mount them and set `YOLO_MODEL_DIR`.
   Without them search still works; `/api/health` reports `object_detection: missing_model`
-- **CORS:** `backend/main.py` currently allows `*` for easy local dev — before going
-  live on a public host, restrict `allow_origins` to your frontend origin
-- Any Python host works for this shape (**Render · Railway · Fly.io · a VPS**) — it is
-  the only way to run the YOLO26 detection endpoint in production
+- **CORS:** `backend/main.py` allows `*` by default for easy local dev; set the
+  `ALLOWED_ORIGINS` env var (comma separated) to restrict it on a public host —
+  the Render deployment sets it to the Pages origin
+- Any Python host works for this shape (**Render · Railway · Fly.io · a VPS**) —
+  `render.yaml` is the ready-made config for the detection service
 - **Camera:** live camera preview requires **HTTPS** (cloud hosts provide it). On plain
   HTTP the app falls back to the phone's native camera automatically
 

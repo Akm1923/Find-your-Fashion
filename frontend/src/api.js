@@ -1,5 +1,11 @@
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+// Outfit detection runs on a separate service (Render, PyTorch) because the
+// search API lives on Cloudflare Workers, which cannot run torch.
+const DETECT_BASE = import.meta.env.VITE_DETECT_BASE || API_BASE;
 const REQUEST_TIMEOUT_MS = 95000;
+// Detection adds a cold start (~1 min on the free plan) plus slow CPU inference.
+const DETECT_TIMEOUT_MS = 240000;
+const DETECT_HEALTH_TIMEOUT_MS = 90000;
 
 async function parseJson(response) {
   let body = null;
@@ -30,6 +36,20 @@ async function parseJson(response) {
 export async function checkHealth() {
   const response = await fetch(`${API_BASE}/health`);
   return parseJson(response);
+}
+
+/** Health of the detection service (may be asleep on the free plan). */
+export async function checkDetectHealth() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DETECT_HEALTH_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${DETECT_BASE}/health`, {
+      signal: controller.signal,
+    });
+    return await parseJson(response);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function searchByImage(file, { mode, country, language } = {}) {
@@ -92,11 +112,11 @@ export async function detectByImage(file) {
   formData.append('image', file);
 
   const controller = new AbortController();
-  // First request loads torch + the model (a few seconds), later ones are fast.
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  // First request wakes the service and loads the model; later ones are fast.
+  const timer = setTimeout(() => controller.abort(), DETECT_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${API_BASE}/detect/image`, {
+    const response = await fetch(`${DETECT_BASE}/detect/image`, {
       method: 'POST',
       body: formData,
       signal: controller.signal,

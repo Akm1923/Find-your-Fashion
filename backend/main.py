@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import time
 from typing import Any
 
@@ -25,9 +26,18 @@ logger = logging.getLogger("visualfind")
 
 app = FastAPI(title="VisualFind API", version="1.0.0")
 
+# Browser origins allowed to call this API. Defaults to all origins so local
+# development keeps working; deployed services must set ALLOWED_ORIGINS to their
+# frontend origin (comma separated) so other sites cannot spend API credits.
+_allowed_origins = [
+    origin.strip()
+    for origin in os.environ.get("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],

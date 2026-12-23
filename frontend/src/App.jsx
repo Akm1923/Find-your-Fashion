@@ -16,7 +16,7 @@ import MarketplaceFilter, { buildChips } from './components/MarketplaceFilter.js
 import OutfitResults from './components/OutfitResults.jsx';
 import ProductGrid from './components/ProductGrid.jsx';
 import { Link } from './router.jsx';
-import { checkHealth, dataUrlToFile, detectByImage, searchByImage, searchByUrl } from './api.js';
+import { checkDetectHealth, checkHealth, dataUrlToFile, detectByImage, searchByImage, searchByUrl } from './api.js';
 
 const MODES = [
   { value: 'indian_only', label: 'Indian marketplaces only' },
@@ -70,6 +70,8 @@ export default function App() {
   const [view, setView] = useState('grid');
   const [showRaw, setShowRaw] = useState(false);
   const [health, setHealth] = useState(null);
+  // Health of the separate detection service (Render); null = still checking.
+  const [detectHealth, setDetectHealth] = useState(null);
   const [searchType, setSearchType] = useState('product');
   const [outfit, setOutfit] = useState(null);
   const [outfitLoading, setOutfitLoading] = useState(false);
@@ -91,6 +93,12 @@ export default function App() {
     checkHealth()
       .then(setHealth)
       .catch(() => setHealth(null));
+  }, []);
+
+  useEffect(() => {
+    checkDetectHealth()
+      .then(setDetectHealth)
+      .catch(() => setDetectHealth({ object_detection: 'unreachable' }));
   }, []);
 
   const handleFile = useCallback((nextFile) => {
@@ -215,15 +223,19 @@ export default function App() {
     [updateOutfitGroup]
   );
 
+  // Detection availability comes from the detection service's own health check.
+  const detectionReady = detectHealth?.object_detection === 'ready';
+  const detectionDown = Boolean(detectHealth) && !detectionReady;
+
   const runOutfit = useCallback(async () => {
     if (outfitInFlight.current) return;
     if (!file) {
       setError('Add a photo of an outfit to start detection.');
       return;
     }
-    if (health && health.object_detection !== 'ready') {
+    if (detectionDown) {
       setError(
-        'Outfit detection is not available on this deployment. Use single-product search, or run the local backend for detection.'
+        'The outfit detection service is not reachable right now. Give it a minute and retry, or use single-product search.'
       );
       return;
     }
@@ -267,7 +279,7 @@ export default function App() {
       setOutfitLoading(false);
       outfitInFlight.current = false;
     }
-  }, [file, mode, region, health, searchOutfitGroup, scrollToResults]);
+  }, [file, mode, region, health, detectionDown, searchOutfitGroup, scrollToResults]);
 
   const retryOutfitGroup = useCallback(
     (groupId) => {
@@ -413,7 +425,7 @@ export default function App() {
               onSearch={handleSearch}
               loading={searchDisabled}
               maxResults={health?.max_results ?? null}
-              outfitUnavailable={Boolean(health && health.object_detection !== 'ready')}
+              outfitUnavailable={detectionDown}
             />
 
             <section className="rounded-lg border border-line bg-white p-4">
@@ -470,22 +482,24 @@ export default function App() {
               </div>
             )}
 
-            {isOutfit && health && health.object_detection !== 'ready' && (
+            {isOutfit && !detectionReady && (
               <div className="flex gap-2 rounded-lg border border-warn/20 bg-warn-tint px-3 py-2.5 text-[12px] leading-relaxed text-warn">
                 <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <span>
-                  {health.object_detection === 'unavailable' ? (
+                  {detectHealth === null ? (
                     <>
-                      Outfit detection runs on the local backend (PyTorch + YOLO26) and is not
-                      part of the hosted Cloudflare deployment. Single-product search works here.
+                      Checking the outfit-detection service — it can take about a minute to wake
+                      up on first use. Single-product search works right away.
+                    </>
+                  ) : detectionDown && detectHealth.object_detection !== 'unreachable' ? (
+                    <>
+                      Outfit detection is unavailable ({detectHealth.object_detection}) on the
+                      detection service. Single-product search works here.
                     </>
                   ) : (
                     <>
-                      Outfit detection is unavailable ({health.object_detection}). Install{' '}
-                      <code className="font-semibold">torch</code> +{' '}
-                      <code className="font-semibold">ultralytics</code> and point{' '}
-                      <code className="font-semibold">YOLO_MODEL_DIR</code> at the folder that
-                      holds <code className="font-semibold">best.pt</code>.
+                      The outfit-detection service is unreachable right now. Single-product search
+                      works here — try the outfit tab again in a minute.
                     </>
                   )}
                 </span>

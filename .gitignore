@@ -28,6 +28,9 @@ Thumbs.db
 *.pth
 *.onnx
 
+# Model bundle extracted by backend/download_model.py (Render cold start)
+backend/model/
+
 # Notebooks / test tooling
 .ipynb_checkpoints/
 .coverage

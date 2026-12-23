@@ -12,4 +12,6 @@ pytest-asyncio>=0.23
 #   python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 torch>=2.1
 ultralytics==8.4.231
-opencv-python>=4.7
+# Headless build: same cv2 API without libGL, which server images (Render)
+# do not ship. The app never opens GUI windows.
+opencv-python-headless>=4.7
