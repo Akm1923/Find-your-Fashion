@@ -1,0 +1,208 @@
+@import "tailwindcss";
+
+/* Design tokens — "studio" direction: cool paper, hairline structure,
+   one marigold signal for the primary action, green reserved for India. */
+@theme {
+  --font-sans: "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --color-ink: #14161a;
+  --color-paper: #f4f5f7;
+  --color-line: #e3e5e9;
+  --color-line-strong: #cdd1d8;
+
+  --color-signal: #e85d04;
+  --color-signal-dark: #c94e02;
+  --color-signal-tint: #fff2e8;
+
+  --color-india: #0b7a4b;
+  --color-india-tint: #e7f4ed;
+
+  --color-danger: #b42318;
+  --color-danger-tint: #fef3f2;
+
+  --color-warn: #8a5a00;
+  --color-warn-tint: #fff7e6;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-signal);
+  color: #fff;
+}
+
+@keyframes vf-shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.vf-skeleton {
+  background: linear-gradient(90deg, #eceef1 25%, #e2e5e9 37%, #eceef1 63%);
+  background-size: 800px 100%;
+  animation: vf-shimmer 1.4s ease infinite;
+}
+
+/* ── Motion ───────────────────────────────────────────────
+   Scroll reveal, hero entrance, card entrance, press feedback.
+   Everything collapses to static under prefers-reduced-motion. */
+
+.vf-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--vf-delay, 0ms);
+}
+
+.vf-reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@keyframes vf-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.vf-enter {
+  animation: vf-fade-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--vf-delay, 0ms);
+}
+
+@keyframes vf-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.vf-card-in {
+  animation: vf-card-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--vf-delay, 0ms);
+}
+
+@keyframes vf-expand-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.vf-expand {
+  animation: vf-expand-in 0.3s ease both;
+}
+
+.vf-lift {
+  transition:
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.25s ease,
+    border-color 0.2s ease;
+}
+
+.vf-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 34px -20px rgba(20, 22, 26, 0.4);
+}
+
+.vf-press {
+  transition:
+    transform 0.15s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.vf-press:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+@keyframes vf-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.vf-pulse {
+  animation: vf-pulse-dot 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vf-skeleton {
+    animation: none;
+  }
+  .vf-reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .vf-enter,
+  .vf-card-in,
+  .vf-expand,
+  .vf-pulse {
+    animation: none;
+  }
+  .vf-lift:hover {
+    transform: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
