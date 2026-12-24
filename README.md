@@ -2,9 +2,23 @@
 
 **AI-powered visual product search for Indian e-commerce — snap a photo, see where it's sold.**
 
-**▶️ Live demo: [find-your-fashion.pages.dev](https://find-your-fashion.pages.dev)** —
-frontend on Cloudflare Pages, search API on a Cloudflare Worker, YOLO26 outfit
-detection on Render (all free plans)
+## 🌐 Live website
+
+<p align="center">
+  <a href="https://find-your-fashion.pages.dev/app">
+    <img src="https://img.shields.io/badge/Live_App-find--your--fashion.pages.dev%2Fapp-2FB380?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Live app — find-your-fashion.pages.dev/app">
+  </a>
+</p>
+
+<p align="center">
+  <strong>👉 <a href="https://find-your-fashion.pages.dev">https://find-your-fashion.pages.dev</a></strong>
+  &nbsp;·&nbsp;
+  <strong><a href="https://find-your-fashion.pages.dev/app">Open the app →</a></strong>
+</p>
+
+> Runs entirely on **free plans**: frontend on **Cloudflare Pages**, search API on a
+> **Cloudflare Worker**, YOLO26 outfit detection on **Render**. Every listing comes from a
+> live Google Lens response — nothing is invented.
 
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
