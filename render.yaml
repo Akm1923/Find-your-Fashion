@@ -11,8 +11,10 @@ services:
     rootDir: backend
     healthCheckPath: /api/health
     buildCommand: >-
-      pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu &&
-      pip install --no-cache-dir -r requirements.txt
+      pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+      && pip install --no-cache-dir -r requirements.txt
+      && pip uninstall -y opencv-python opencv-python-headless
+      && pip install --no-cache-dir opencv-python-headless
     startCommand: >-
       python download_model.py &&
       uvicorn main:app --host 0.0.0.0 --port $PORT
