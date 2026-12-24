@@ -443,6 +443,7 @@ npm test                           # Worker tests (node --test): filter, SSRF, m
 | Local photo end-to-end (Pillow → Cloudinary → Serper → cleanup) | pass, temp image deleted |
 | Outfit detection (CPU) | ~120 ms warm, model loads once |
 | Hosted deployment (Cloudflare) | health ✓ · evil-origin 403 ✓ · live search 10 results ✓ · 0 console errors |
+| Hosted detection (Render) | health `object_detection: ready` ✓ · live detect 4 items ✓ · CORS Pages-only ✓ · live outfit flow 3 items → 30 listings ✓ · 0 console errors |
 | Production build | clean (1588 modules) |
 
 ---
@@ -544,6 +545,8 @@ service from the same repo via `render.yaml`:
 - Free-plan limits: **512 MB RAM** (measured peak ≈ 355 MB for torch + model +
   one inference), 0.1 CPU (inference ≈ 5–15 s), **spins down after 15 min
   idle** (~1 min wake — the UI shows a notice), 750 instance hours/month.
+
+<p align="center"><img src="docs/screenshots/09-render-detect.png" alt="Live outfit detection on Render — 3 items found in 52.8s, each searched into a real product grid" width="850"></p>
 
 ### Local backend (full features, including outfit detection)
 
